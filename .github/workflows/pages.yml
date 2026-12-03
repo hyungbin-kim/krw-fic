@@ -1,0 +1,70 @@
+name: Build and deploy to Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'data/master.csv'
+      - 'data/series.csv'
+      - 'site/**'
+      - 'scripts/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install --quiet openpyxl
+
+      # master.csv is the committed source of truth; the binary panel is built
+      # here so it never enters git history.
+      - name: Pack panel
+        run: python scripts/build.py pack
+
+      - name: Fail if the panel is empty
+        run: |
+          test -s site/panel.bin || { echo "panel.bin is empty"; exit 1; }
+          python - <<'PY'
+          import json
+          m = json.load(open('site/meta.json', encoding='utf-8'))
+          assert m['nDates'] > 1000, m['nDates']
+          assert m['nSeries'] > 10, m['nSeries']
+          print(f"ok: {m['nSeries']} series x {m['nDates']} dates, "
+                f"{m['dates'][0]} .. {m['dates'][-1]}")
+          PY
+
+      # enablement turns Pages on through the API, so a first deploy does not
+      # fail just because nobody visited Settings first
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

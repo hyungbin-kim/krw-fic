@@ -1,0 +1,10 @@
+# Built by scripts/build.py pack, and by CI on every deploy. master.csv is the
+# source of truth; keeping the binary panel out of git means a weekly data
+# update costs one CSV delta instead of a fresh 3 MB blob.
+site/meta.json
+site/panel.bin
+site/panel.b64.txt
+
+__pycache__/
+*.pyc
+.DS_Store

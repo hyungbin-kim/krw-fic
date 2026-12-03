@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en" data-palette="#257de0,#f47230,#00b894,#f2a600,#ee7fac,#008a17,#6a4ce2,#ec4647">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KRW Rates &amp; FX Analytics</title>
+<style>
+:root{
+  color-scheme: light;
+  --surface-1:#ffffff; --page:#f9f9f9;
+  --text-primary:#191919; --text-secondary:#666666;
+  --grid:#e7e7e7; --axis:#c2c2c2; --border:rgba(11,11,11,0.10);
+  /* Directional, not evaluative: Korean market convention is red = up,
+     blue = down. These are the palette's diverging poles, not status colors. */
+  --up:#ec4647; --dn:#257de0; --warning:#fbb315; --bad:#dc3c3d;
+  --accent:#257de0; --hover:rgba(11,11,11,0.04); --sel:rgba(37,125,224,0.10);
+}
+@media (prefers-color-scheme: dark){
+  :root:where(:not([data-theme="light"])){
+    color-scheme: dark;
+    --surface-1:#191919; --page:#0b0b0b;
+    --text-primary:#efefef; --text-secondary:#9c9c9c;
+    --grid:#303030; --axis:#474747; --border:rgba(255,255,255,0.10);
+    --up:#eb6263; --dn:#338ced; --bad:#eb6263;
+    --accent:#338ced; --hover:rgba(255,255,255,0.06); --sel:rgba(51,140,237,0.18);
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --surface-1:#191919; --page:#0b0b0b;
+  --text-primary:#efefef; --text-secondary:#9c9c9c;
+  --grid:#303030; --axis:#474747; --border:rgba(255,255,255,0.10);
+  --up:#eb6263; --dn:#338ced; --bad:#eb6263;
+  --accent:#338ced; --hover:rgba(255,255,255,0.06); --sel:rgba(51,140,237,0.18);
+}
+
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--page); color:var(--text-primary);
+  font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+header{
+  background:var(--surface-1); border-bottom:1px solid var(--border);
+  padding:14px 20px 0; position:sticky; top:0; z-index:20;
+}
+.hrow{display:flex; align-items:baseline; gap:14px; flex-wrap:wrap}
+h1{font-size:16px; font-weight:650; margin:0; letter-spacing:-0.01em}
+#vintage{color:var(--text-secondary); font-size:12px; font-variant-numeric:tabular-nums}
+.spacer{flex:1}
+#theme{
+  background:transparent; border:1px solid var(--border); color:var(--text-secondary);
+  border-radius:6px; padding:4px 10px; font-size:12px; cursor:pointer;
+}
+#theme:hover{background:var(--hover)}
+#nav{display:flex; gap:2px; margin-top:12px; overflow-x:auto;
+  scrollbar-width:none; -ms-overflow-style:none}
+#nav::-webkit-scrollbar{display:none}
+/* On a phone the tab strip is wider than the screen. It scrolls, but nothing
+   says so, and half the tabs are past the edge - so fade the side that has
+   more behind it. The classes are set in script as the strip is scrolled. */
+#nav.more-r{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent);
+  mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent)}
+#nav.more-l{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 32px),transparent);
+  mask-image:linear-gradient(to left,#000 calc(100% - 32px),transparent)}
+#nav.more-l.more-r{-webkit-mask-image:linear-gradient(to right,transparent,#000 32px,
+  #000 calc(100% - 32px),transparent);
+  mask-image:linear-gradient(to right,transparent,#000 32px,#000 calc(100% - 32px),transparent)}
+#nav .tb{flex:0 0 auto}
+.tb{
+  background:transparent; border:0; border-bottom:2px solid transparent;
+  color:var(--text-secondary); padding:8px 13px 9px; font-size:13.5px;
+  cursor:pointer; white-space:nowrap;
+}
+.tb:hover{color:var(--text-primary)}
+.tb.on{color:var(--text-primary); border-bottom-color:var(--accent); font-weight:600}
+
+main{padding:20px; max-width:1680px; margin:0 auto}
+.view{display:flex; flex-direction:column; gap:16px}
+.lead{color:var(--text-secondary); margin:0; font-size:13px; max-width:78ch}
+
+/* loading */
+#load{padding:60px 20px; text-align:center; color:var(--text-secondary)}
+.alert{
+  background:color-mix(in srgb, var(--bad) 10%, var(--surface-1));
+  border:1px solid color-mix(in srgb, var(--bad) 35%, var(--border));
+  color:var(--text-primary);
+  padding:9px 12px; border-radius:7px; font-size:12.5px; line-height:1.5;
+}
+.src-note{
+  background:var(--surface-1); border:1px solid var(--border);
+  border-left:3px solid var(--warning);
+  padding:9px 12px; border-radius:7px; font-size:12px; color:var(--text-secondary);
+}
+
+/* controls */
+.ctrl{display:flex; gap:16px; align-items:flex-start; flex-wrap:wrap}
+.ctrl.wrap{align-items:center}
+.c-pick{flex:1 1 420px; min-width:300px}
+.c-right{display:flex; gap:10px; align-items:center; flex-wrap:wrap}
+.c-right.wrap{flex:1 1 auto}
+.rangebar,.segbar,.presets{display:flex; gap:2px; flex-wrap:wrap}
+.rb,.sg,.pz{
+  background:var(--surface-1); border:1px solid var(--border); color:var(--text-secondary);
+  padding:5px 11px; font-size:12.5px; cursor:pointer; border-radius:6px;
+}
+.rb:hover,.sg:hover,.pz:hover{background:var(--hover); color:var(--text-primary)}
+.rb.on,.sg.on{background:var(--sel); border-color:var(--accent); color:var(--text-primary); font-weight:600}
+.presets{gap:6px}
+.btn{
+  background:var(--accent); border:1px solid var(--accent); color:#fff;
+  padding:6px 13px; font-size:12.5px; border-radius:6px; cursor:pointer; font-weight:500;
+}
+.btn:hover{filter:brightness(1.08)}
+.chk{display:flex; align-items:center; gap:5px; font-size:12.5px; color:var(--text-secondary); cursor:pointer}
+.dfield{display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--text-secondary)}
+.dfield input{
+  background:var(--surface-1); border:1px solid var(--border); color:var(--text-primary);
+  border-radius:6px; padding:4px 7px; font:inherit; font-size:12.5px;
+}
+.sublab{font-size:11.5px; color:var(--text-secondary); margin-bottom:5px; font-weight:600}
+.twocol{display:grid; grid-template-columns:1fr 1fr; gap:16px}
+@media (max-width:860px){ .twocol{grid-template-columns:1fr} }
+
+/* picker */
+.picker{
+  background:var(--surface-1); border:1px solid var(--border);
+  border-radius:9px; padding:9px;
+}
+.search{
+  width:100%; background:var(--page); border:1px solid var(--border);
+  color:var(--text-primary); border-radius:6px; padding:6px 9px; font:inherit; font-size:12.5px;
+}
+.chips{display:flex; gap:5px; flex-wrap:wrap; margin-top:8px}
+.chips:empty{display:none}
+.chip{
+  display:inline-flex; align-items:center; gap:5px; background:var(--sel);
+  border:1px solid var(--border); border-radius:20px; padding:2px 4px 2px 8px; font-size:12px;
+}
+.chip i{width:8px; height:8px; border-radius:50%; display:inline-block}
+.chip .x{background:none; border:0; color:var(--text-secondary); cursor:pointer; font-size:15px; line-height:1; padding:0 4px}
+.chip .x:hover{color:var(--bad)}
+.plist{max-height:262px; overflow-y:auto; margin-top:8px}
+.pgroup{margin-bottom:9px}
+.pgh{font-size:10.5px; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-secondary); margin-bottom:4px; font-weight:600}
+.pgr{display:flex; gap:4px; flex-wrap:wrap}
+.pitem{
+  background:var(--page); border:1px solid var(--border); color:var(--text-secondary);
+  border-radius:5px; padding:3px 8px; font-size:12px; cursor:pointer;
+}
+.pitem:hover{background:var(--hover); color:var(--text-primary)}
+.pitem.on{background:var(--sel); border-color:var(--accent); color:var(--text-primary); font-weight:600}
+.pitem.warn::after{content:" ⚠"; color:var(--warning)}
+.hint{color:var(--text-secondary); font-size:12px; padding:3px 0}
+
+/* chart */
+.chart{
+  position:relative; background:var(--surface-1); border:1px solid var(--border);
+  border-radius:10px; height:420px; padding:8px;
+}
+.chart.tall{height:480px}
+.chart.short{height:230px}
+.cv{display:block; width:100%; height:100%}
+.tip{
+  position:absolute; pointer-events:none; background:var(--surface-1);
+  border:1px solid var(--border); border-radius:8px; padding:8px 10px;
+  font-size:12px; box-shadow:0 6px 20px rgba(0,0,0,0.14); min-width:150px; z-index:5;
+}
+.tip .tr{display:flex; align-items:center; gap:6px; margin-top:4px; font-variant-numeric:tabular-nums}
+.tip .tr i{width:8px; height:8px; border-radius:50%; flex:none}
+.tip .tr span{margin-left:auto; font-weight:600}
+.legend{display:flex; gap:14px; flex-wrap:wrap; padding:2px 4px}
+.legend:empty{display:none}
+.lg{display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--text-secondary)}
+.lg i{width:10px; height:3px; border-radius:2px; display:inline-block}
+.lg.dim{opacity:0.75}
+
+/* date range */
+.daterange{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+
+/* custom builder */
+.legs{display:grid; gap:14px; margin:10px 0}
+.legs.spread{grid-template-columns:1fr 1fr}
+.legs.fly{grid-template-columns:1fr 1fr 1fr}
+@media (max-width:900px){ .legs.spread,.legs.fly{grid-template-columns:1fr} }
+.customlist{display:flex; gap:6px; flex-wrap:wrap; margin-top:10px}
+.w240{width:240px; flex:none}
+.code{
+  background:var(--page); border:1px solid var(--border); border-radius:7px;
+  padding:9px 11px; font:12px/1.6 ui-monospace,monospace; overflow-x:auto; margin:10px 0 0;
+  color:var(--text-secondary);
+}
+.pgh .cnt{
+  margin-left:6px; background:var(--grid); color:var(--text-secondary);
+  border-radius:9px; padding:0 6px; font-size:10px; font-weight:600;
+}
+.stats td.dt{font-size:11.5px; color:var(--text-secondary)}
+.stats th .u{font-weight:400; opacity:0.75; font-size:10px}
+.stats .sub{margin-left:5px; font-size:10.5px; color:var(--text-secondary); font-weight:400}
+
+/* kpis */
+.kpis{display:grid; grid-template-columns:repeat(auto-fill,minmax(148px,1fr)); gap:10px}
+.kpi{background:var(--surface-1); border:1px solid var(--border); border-radius:8px; padding:9px 11px}
+.kk{font-size:11px; color:var(--text-secondary)}
+.kv{font-size:16px; font-weight:620; margin-top:2px; font-variant-numeric:tabular-nums}
+.kv.hot{color:var(--bad)}
+
+/* cards & tables */
+.card{background:var(--surface-1); border:1px solid var(--border); border-radius:10px; padding:14px}
+.card h3{margin:0 0 10px; font-size:13.5px; font-weight:620}
+.note{color:var(--text-secondary); font-size:11.5px; line-height:1.55; max-width:92ch}
+.statswrap{display:flex; flex-direction:column; gap:10px; overflow-x:auto}
+table{border-collapse:collapse; width:100%; font-size:12.5px}
+.stats th,.mini th{
+  text-align:right; font-weight:600; color:var(--text-secondary);
+  padding:6px 9px; border-bottom:1px solid var(--border); white-space:nowrap; font-size:11.5px;
+}
+.stats th:first-child{text-align:left}
+.stats td{
+  padding:5px 9px; border-bottom:1px solid var(--grid); text-align:right;
+  font-variant-numeric:tabular-nums; white-space:nowrap;
+}
+.stats td.nm{text-align:left; font-variant-numeric:normal}
+.stats td.nm i{width:8px; height:8px; border-radius:50%; display:inline-block; margin-right:6px}
+.stats td.hi{font-weight:650}
+.stats td.src{text-align:left; color:var(--text-secondary); font-variant-numeric:normal; white-space:normal; min-width:200px}
+.stats td.mono{text-align:left; font-family:ui-monospace,monospace; font-size:11.5px; color:var(--text-secondary)}
+.stats tr:hover td{background:var(--hover)}
+.stats .up{color:var(--up)} .stats .dn{color:var(--dn)}
+.stats td.dim{color:var(--text-secondary)}
+.stats tr.grouptop td{border-top:1px solid var(--border)}
+.stats td[rowspan]{vertical-align:top; padding-top:7px}
+.rowwarn td{background:color-mix(in srgb, var(--warning) 9%, transparent)}
+.mini td{padding:4px 9px; border-bottom:1px solid var(--grid)}
+.mini td:first-child{color:var(--text-secondary); width:132px}
+
+/* heatmap */
+.heat{overflow-x:auto; background:var(--surface-1); border:1px solid var(--border); border-radius:10px; padding:12px}
+.hm{border-collapse:separate; border-spacing:2px; width:auto}
+.hm th{font-size:11px; font-weight:600; color:var(--text-secondary); padding:3px 6px}
+.hm th.rh{text-align:right; white-space:nowrap; max-width:150px; overflow:hidden; text-overflow:ellipsis}
+.hm th.vh{height:118px; vertical-align:bottom; padding-bottom:5px}
+.hm th.vh span{writing-mode:vertical-rl; transform:rotate(180deg); white-space:nowrap}
+.hm td{
+  min-width:50px; text-align:center; padding:7px 4px; border-radius:4px;
+  font-variant-numeric:tabular-nums; font-size:11.5px; font-weight:600;
+}
+.hm td.diag{background:var(--grid); color:var(--text-secondary)}
+.hm td.na{background:transparent; color:var(--text-secondary)}
+/* the three reasons a seasonality cell is blank, told apart at a glance */
+.hm td.na.pre{background:repeating-linear-gradient(45deg,transparent,transparent 3px,
+  var(--border) 3px,var(--border) 4px); opacity:.5}
+.hm td.na.fut{background:transparent}
+.hm td.na.hole{background:var(--hover); color:var(--text-secondary);
+  text-align:center; font-weight:700}
+/* a month still in progress: its move is not comparable to a closed month */
+.hm.season td.part{box-shadow:inset 0 -3px 0 0 var(--text-secondary)}
+.hleg .sw.na{border:1px solid var(--border); line-height:11px; text-align:center;
+  font-size:10px; font-weight:700; color:var(--text-secondary)}
+.hleg .sw.part{border:1px solid var(--border); border-bottom:3px solid var(--text-secondary)}
+/* carry & roll */
+.ctrl .clab{font-size:12px; color:var(--text-secondary); margin-right:6px}
+.ctrl .clab.gap{margin-left:18px}
+.ctrl .numin{width:72px; padding:5px 7px; font:inherit; font-size:13px;
+  border:1px solid var(--border); border-radius:6px; background:var(--surface-1);
+  color:var(--text-primary)}
+table.carry td.num{text-align:right; font-variant-numeric:tabular-nums}
+table.carry td.tot{font-weight:650}
+table.carry td.up{color:var(--up)} table.carry td.dn{color:var(--dn)}
+table.carry td.na{color:var(--text-secondary); font-size:12px; text-align:left}
+.hm td.clk{cursor:pointer}
+.hm td.clk:hover{outline:2px solid var(--accent); outline-offset:-2px}
+.hm.season td{min-width:54px; font-size:11px; padding:6px 4px}
+.hm.season th.mh{height:auto; font-size:11px; padding:4px 6px; text-align:center}
+.hm.season th.corner{text-align:left; font-size:11px}
+.hm.season td.ysum{
+  background:var(--page); font-weight:650; border-left:2px solid var(--border);
+}
+.hm.season tr.meanrow th.rh{font-weight:700; color:var(--text-primary)}
+.hm.season tr.meanrow td{font-weight:650}
+.hm.season tr.meanrow th, .hm.season tr.meanrow td{
+  border-bottom:2px solid var(--border); padding-bottom:8px;
+}
+.hleg .lgl{color:var(--text-secondary); font-weight:600; margin-right:2px}
+.hleg .lgl.gap{margin-left:18px}
+.hm.season .up{color:var(--up)} .hm.season .dn{color:var(--dn)}
+.hleg{display:flex; align-items:center; gap:5px; font-size:11px; color:var(--text-secondary); margin-top:10px}
+.hleg .sw{width:24px; height:11px; border-radius:2px; display:inline-block; margin-left:7px}
+.scatter{margin-top:10px}
+
+/* data grid */
+.tablewrap{
+  overflow:auto; max-height:640px; background:var(--surface-1);
+  border:1px solid var(--border); border-radius:10px;
+}
+.grid{width:auto; min-width:100%}
+.grid th{
+  position:sticky; top:0; background:var(--surface-1); z-index:2;
+  text-align:right; font-size:11px; font-weight:600; color:var(--text-secondary);
+  padding:7px 10px; border-bottom:1px solid var(--border); white-space:nowrap;
+}
+.grid th .u{font-weight:400; opacity:0.8; font-size:10px}
+.grid th.sticky{left:0; z-index:3; text-align:left}
+.grid td{
+  padding:4px 10px; border-bottom:1px solid var(--grid); text-align:right;
+  font-variant-numeric:tabular-nums; white-space:nowrap;
+}
+.grid td.sticky{
+  position:sticky; left:0; background:var(--surface-1); text-align:left;
+  color:var(--text-secondary); border-right:1px solid var(--border);
+}
+.grid tr:hover td{background:var(--hover)}
+.grid td.miss{background:repeating-linear-gradient(45deg,transparent,transparent 3px,var(--grid) 3px,var(--grid) 4px)}
+</style>
+</head>
+<body>
+
+<div id="load">
+  <div id="status">Starting…</div>
+</div>
+
+<div id="app" hidden>
+  <header>
+    <div class="hrow">
+      <h1>KRW Rates &amp; FX Analytics</h1>
+      <span id="vintage"></span>
+      <span class="spacer"></span>
+      <button id="theme">Dark</button>
+    </div>
+    <div id="nav"></div>
+  </header>
+  <main>
+    <div class="src-note">
+      Source: Yonhap Infomax terminal export (Seoul Money Brokerage, Korea Money Brokerage,
+      KOFIA, Tullett Prebon, Tradition). Data licensing follows the terminal agreement.
+    </div>
+    <div id="main"></div>
+  </main>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
